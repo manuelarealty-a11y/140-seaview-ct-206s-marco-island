@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 // Meta Pixel – loads ONLY after the visitor accepts cookies in the banner.
 const PIXEL_ID = "1702488940844943";
-const CONSENT_KEY = "listing_cookie_consent";
+const CONSENT_KEY = "listing_cookie_consent_v2";
 const CONSENT_EVENT = "cookie-consent-updated";
 
 function hasConsent(): boolean {
