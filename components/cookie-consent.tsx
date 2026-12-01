@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Cookie } from "lucide-react";
 import { MetaPixel } from "./meta-pixel";
 
-const STORAGE_KEY = "listing_cookie_consent";
+const STORAGE_KEY = "listing_cookie_consent_v2";
 
 export function CookieConsent() {
   const [visible, setVisible] = useState(false);
@@ -27,6 +27,23 @@ export function CookieConsent() {
       window.localStorage.setItem(STORAGE_KEY, value);
     } catch {
       // ignore storage errors (private browsing, etc.)
+    }
+    // Propagate the choice to Google Consent Mode v2 (Analytics + Ads), if gtag is loaded.
+    try {
+      const w = window as unknown as {
+        gtag?: (...args: unknown[]) => void;
+      };
+      if (typeof w.gtag === "function") {
+        const granted = value === "accepted" ? "granted" : "denied";
+        w.gtag("consent", "update", {
+          analytics_storage: granted,
+          ad_storage: granted,
+          ad_user_data: granted,
+          ad_personalization: granted,
+        });
+      }
+    } catch {
+      // ignore
     }
     window.dispatchEvent(new Event("cookie-consent-updated"));
     setVisible(false);
@@ -57,7 +74,8 @@ export function CookieConsent() {
             <Cookie className="hidden sm:block h-5 w-5 text-amber-300 flex-shrink-0 mt-0.5" />
             <p className="text-xs sm:text-sm text-white/80 leading-snug sm:leading-relaxed">
               We use a minimal set of cookies to keep this site running smoothly.
-              With your consent we also use the Meta (Facebook) advertising pixel
+              With your consent we also use Google Analytics to understand how
+              visitors use the site, and the Meta (Facebook) advertising pixel
               to measure and improve our ads. No tracking or advertising cookies
               are used without your consent. See our{" "}
               <a

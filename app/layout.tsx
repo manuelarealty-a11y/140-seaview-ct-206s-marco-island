@@ -100,6 +100,56 @@ export default function RootLayout({
 
   return (
     <html lang="en">
+      <head>
+        {/* Google Consent Mode v2 – must run before any gtag/GA tag.
+            Default = denied. The cookie banner updates this via gtag('consent','update', ...)
+            once the visitor makes a choice, or restores a stored prior choice on load.
+            Storage key is v2: the banner wording changed to disclose Google Analytics,
+            so choices stored under the old key (which mentioned only the Meta Pixel)
+            are not carried over. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              window.dataLayer = window.dataLayer || [];
+              function gtag(){ window.dataLayer.push(arguments); }
+              gtag('consent', 'default', {
+                ad_storage: 'denied',
+                ad_user_data: 'denied',
+                ad_personalization: 'denied',
+                analytics_storage: 'denied',
+                wait_for_update: 500
+              });
+              window.gtag = window.gtag || gtag;
+              try {
+                var stored = localStorage.getItem('listing_cookie_consent_v2');
+                if (stored === 'accepted') {
+                  gtag('consent', 'update', {
+                    ad_storage: 'granted',
+                    ad_user_data: 'granted',
+                    ad_personalization: 'granted',
+                    analytics_storage: 'granted'
+                  });
+                }
+              } catch (e) {}
+            `,
+          }}
+        />
+        {/* Google Analytics 4 – Measurement ID G-PHFPKSL55J.
+            Consent Mode v2 defaults above apply: nothing is recorded until the visitor
+            accepts analytics cookies in the banner. */}
+        <script
+          async
+          src="https://www.googletagmanager.com/gtag/js?id=G-PHFPKSL55J"
+        />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              gtag('js', new Date());
+              gtag('config', 'G-PHFPKSL55J');
+            `,
+          }}
+        />
+      </head>
       <body>
         <a
           href="https://www.naplesrealestate.sale"
