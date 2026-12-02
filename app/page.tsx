@@ -15,11 +15,13 @@ const heroPhotos = [
 
 const features = [
   "2 Bedrooms / 2 Bathrooms",
+  "868 Sq Ft Living Area",
   "Turnkey — Move-In Ready",
   "Impact Windows, Doors & Storm Shutters",
   "2nd Floor, South Side, End Unit (Cross-Ventilation)",
   "Direct Beach Access",
   "Community Pool & Covered Parking",
+  "HOA $1,317/mo — incl. cable, internet, insurance, water, sewer, trash & reserves",
   "Tennis / Sports Courts",
   "Established Seasonal Rental History",
 ];
@@ -60,7 +62,7 @@ export default function ListingPage() {
               140 Seaview Ct, Unit #206S
             </h1>
             <p className="mt-4 text-lg text-white drop-shadow-md">
-              Turnkey 2BR/2BA beachfront condo — $659,000
+              Turnkey 2BR/2BA · 868 sq ft beachfront condo — $659,000
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <a
@@ -132,6 +134,11 @@ export default function ListingPage() {
               move-in ready or ideal as a hassle-free investment, with
               repeat seasonal rentals already in place that the buyer can
               seamlessly take over.
+            </p>
+            <p className="mt-4 text-lg leading-relaxed text-slate-600">
+              The building passed its milestone inspection with no
+              structural issues, holds over $2M in reserves, and has no
+              special assessment.
             </p>
             <p className="mt-4 text-lg leading-relaxed text-slate-600">
               Residents enjoy a sparkling swimming pool, covered parking,

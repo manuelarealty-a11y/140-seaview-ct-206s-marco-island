@@ -6,7 +6,7 @@ const siteUrl = "https://admiralty206s.com";
 const title =
   "140 Seaview Ct #206S, Marco Island, FL | Admiralty Beachfront Condo For Sale";
 const description =
-  "Turnkey 2 bed, 2 bath beachfront condo at the Admiralty, 140 Seaview Ct #206S, Marco Island. Impact windows & doors, pool, tennis, covered parking. $659,000. MLS #2261033.";
+  "Turnkey 2 bed, 2 bath beachfront condo at the Admiralty, 140 Seaview Ct #206S, Marco Island. Impact windows & doors, pool, tennis, covered parking. $659,000. MLS #2261033. 868 sq ft · HOA $1,317/mo.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
