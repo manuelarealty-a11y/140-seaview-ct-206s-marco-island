@@ -32,7 +32,7 @@ export type Listing = {
 
 export type IdxResult =
   | { status: "pending"; listings: []; total: 0 }
-  | { status: "live"; listings: Listing[]; total: number };
+  | { status: "live"; listings: Listing[]; total: number; rangeUsed: { minPrice: number; maxPrice: number } };
 
 export type SimilarFilters = {
   city: string;
@@ -51,6 +51,18 @@ export type SimilarFilters = {
   excludeAddress?: string;
   // How many homes to show. Defaults to 10.
   limit?: number;
+  // Fallback range (optional): if the primary range yields fewer than
+  // `limit` comparables, query this range instead (same kind, same
+  // city). Only one range is ever used — never both at once, and never
+  // the wrong property kind.
+  fallbackMinPrice?: number;
+  fallbackMaxPrice?: number;
+  // If the (fallback) range still yields fewer than `limit`, extend
+  // the maximum upward by this step and re-query, until `limit` is
+  // reached or `maxCap` is hit. The minimum never moves — only the
+  // maximum extends. Defaults: step $100,000, cap $1,500,000.
+  maxStep?: number;
+  maxCap?: number;
 };
 
 const SIMPLYRETS_API = "https://api.simplyrets.com/properties";
@@ -227,62 +239,101 @@ function normalizeAddress(addr: string): string {
     .replace(/[^a-z0-9]/g, "");
 }
 
-// One small feed query: the cheapest homes in one city, one type, one
-// price band. Returns `pending` when the credentials are missing, the
-// API errors, or nothing matches — the section then hides itself instead
-// of rendering an empty or broken strip. Never throws.
+// One small feed query per range: the cheapest comparables in one city,
+// one kind, one price band. getSimilarListings runs the range ladder
+// below (primary, then an optional fallback range, then extending the
+// maximum upward) so the section shows up to `limit` comparables.
+// Returns `pending` when the credentials are missing, the API errors,
+// or nothing matches — the section then hides itself instead of
+// rendering an empty or broken strip. Never throws.
 export async function getSimilarListings(filters: SimilarFilters): Promise<IdxResult> {
   const auth = simplyRetsAuth();
   if (!auth) return { status: "pending", listings: [], total: 0 };
   const limit = Math.min(50, Math.max(1, filters.limit ?? 10));
-  try {
-    const params = new URLSearchParams();
-    // ALWAYS "Residential": the NABOR feed types condos as Residential
-    // (subType "Condominium"), so this is the only `type` value that
-    // returns results — `type=Condominium` returns nothing (verified
-    // live Dec 4, 2026: the Admiralty query came back empty). The
-    // home-vs-condo split is done client-side in mapProperty via
-    // filters.kind, using the feed's own subtype fields.
-    params.set("type", "Residential");
-    params.set("cities", filters.city);
-    params.set("minprice", String(filters.minPrice));
-    params.set("maxprice", String(filters.maxPrice));
-    params.set("sort", "listprice");
-    params.set("limit", "50");
-    if (filters.minBeds) params.set("minbeds", String(filters.minBeds));
-    const res = await fetchWithRetry(`${SIMPLYRETS_API}?${params.toString()}`, {
-      headers: { Authorization: auth, Accept: "application/json" },
-      // Comparison data changes slowly — revalidate hourly, not every
-      // 5 minutes like the search pages. Keeps feed usage light.
-      next: { revalidate: 3600 },
-    });
-    if (!res || !res.ok) {
-      if (res) console.error(`SimplyRETS API error: ${res.status} ${res.statusText}`);
-      return { status: "pending", listings: [], total: 0 };
+  const maxStep = filters.maxStep ?? 100000;
+  const maxCap = filters.maxCap ?? 1500000;
+
+  // A single range query. Returns the matching comparables (already
+  // kind-filtered, city-checked, main property excluded), cheapest
+  // first, up to `limit`. Returns [] on any failure — the caller
+  // treats an empty result as "try the next range", not as an error.
+  // (Arrow function, not a declaration: `auth` is narrowed to string
+  // by the check above, and a hoisted declaration would lose that.)
+  const queryRange = async (minPrice: number, maxPrice: number): Promise<Listing[]> => {
+    try {
+      const params = new URLSearchParams();
+      // ALWAYS "Residential": the NABOR feed types condos as Residential
+      // (subType "Condominium"), so this is the only `type` value that
+      // returns results — `type=Condominium` returns nothing (verified
+      // live Dec 4, 2026: the Admiralty query came back empty). The
+      // home-vs-condo split is done client-side in mapProperty via
+      // filters.kind, using the feed's own subtype fields.
+      params.set("type", "Residential");
+      params.set("cities", filters.city);
+      params.set("minprice", String(minPrice));
+      params.set("maxprice", String(maxPrice));
+      params.set("sort", "listprice");
+      params.set("limit", "50");
+      if (filters.minBeds) params.set("minbeds", String(filters.minBeds));
+      const res = await fetchWithRetry(`${SIMPLYRETS_API}?${params.toString()}`, {
+        headers: { Authorization: auth, Accept: "application/json" },
+        // Comparison data changes slowly — revalidate hourly, not every
+        // 5 minutes like the search pages. Keeps feed usage light.
+        next: { revalidate: 3600 },
+      });
+      if (!res || !res.ok) {
+        if (res) console.error(`SimplyRETS API error: ${res.status} ${res.statusText}`);
+        return [];
+      }
+      const data: unknown = await res.json();
+      if (!Array.isArray(data)) {
+        console.error("SimplyRETS API returned a non-array response");
+        return [];
+      }
+      const excludeAddr = filters.excludeAddress ? normalizeAddress(filters.excludeAddress) : "";
+      return data
+        .map((p) => mapProperty(p, filters.kind))
+        .filter((l): l is Listing => l !== null)
+        // Guard: drop anything outside the scope city, even if the API
+        // returned it. The API returns cities in upper case, so compare
+        // case-insensitively.
+        .filter((l) => l.city.trim().toLowerCase() === filters.city.toLowerCase())
+        // Never show the main property in its own comparison list.
+        .filter((l) => l.mlsNumber !== (filters.excludeMls ?? ""))
+        .filter((l) => !excludeAddr || normalizeAddress(l.address) !== excludeAddr)
+        .slice(0, limit);
+    } catch (err) {
+      console.error("SimplyRETS API request failed:", err);
+      return [];
     }
-    const data: unknown = await res.json();
-    if (!Array.isArray(data)) {
-      console.error("SimplyRETS API returned a non-array response");
-      return { status: "pending", listings: [], total: 0 };
-    }
-    const excludeAddr = filters.excludeAddress ? normalizeAddress(filters.excludeAddress) : "";
-    const listings = data
-      .map((p) => mapProperty(p, filters.kind))
-      .filter((l): l is Listing => l !== null)
-      // Guard: drop anything outside the scope city, even if the API
-      // returned it. The API returns cities in upper case, so compare
-      // case-insensitively.
-      .filter((l) => l.city.trim().toLowerCase() === filters.city.toLowerCase())
-      // Never show the main property in its own comparison list.
-      .filter((l) => l.mlsNumber !== (filters.excludeMls ?? ""))
-      .filter((l) => !excludeAddr || normalizeAddress(l.address) !== excludeAddr)
-      .slice(0, limit);
-    if (listings.length === 0) return { status: "pending", listings: [], total: 0 };
-    return { status: "live", listings, total: listings.length };
-  } catch (err) {
-    console.error("SimplyRETS API request failed:", err);
-    return { status: "pending", listings: [], total: 0 };
+  };
+
+  // Range ladder — only ONE range is ever used at a time, never a
+  // merge of two ranges, and never the wrong property kind:
+  //  1. Primary range. If it yields `limit` comparables, use it.
+  //  2. Fallback range (if configured). If the primary is short, use
+  //     the fallback range instead.
+  //  3. Extend the maximum upward by `maxStep` and re-query, until
+  //     `limit` is reached or `maxCap` is hit. The minimum never
+  //     moves — only the maximum extends.
+  // Whatever the last range yields is what shows (even if fewer than
+  // `limit`); an empty result hides the section.
+  let usedMin = filters.minPrice;
+  let usedMax = filters.maxPrice;
+  let listings = await queryRange(usedMin, usedMax);
+  if (listings.length < limit && filters.fallbackMinPrice != null && filters.fallbackMaxPrice != null) {
+    usedMin = filters.fallbackMinPrice;
+    usedMax = filters.fallbackMaxPrice;
+    listings = await queryRange(usedMin, usedMax);
   }
+  let guard = 0;
+  while (listings.length < limit && usedMax < maxCap && guard < 20) {
+    guard++;
+    usedMax = Math.min(maxCap, usedMax + maxStep);
+    listings = await queryRange(usedMin, usedMax);
+  }
+  if (listings.length === 0) return { status: "pending", listings: [], total: 0 };
+  return { status: "live", listings, total: listings.length, rangeUsed: { minPrice: usedMin, maxPrice: usedMax } };
 }
 
 // ---------------------------------------------------------------------------
