@@ -170,7 +170,14 @@ function mapProperty(p: SimplyRetsProperty, kind: "home" | "condo"): Listing | n
     subType.includes("condo") ||
     rawNorm.includes("condo") ||
     rawText.includes("condo") ||
-    rawNorm.includes("rise");
+    rawNorm.includes("rise") ||
+    // Attached villas are condo-style units in a complex (unit number
+    // in the address, condo association). Verified live Dec 4, 2026:
+    // 210 Waterside CIR #201 calls itself a "waterfront condominium"
+    // in its own remarks, yet the feed types it subTypeText "Villa
+    // Attached" — no "condo", no "Rise" — so it slipped through until
+    // this check. Detached villas are not caught (only "attached").
+    rawNorm.includes("villaattached");
   if (kind === "home" && isCondo) return null;
   if (kind === "condo" && !isCondo) return null;
   // Land and boat slips also arrive typed Residential with no dwelling
