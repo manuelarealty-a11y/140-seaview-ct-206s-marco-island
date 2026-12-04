@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { SiteFooter } from "@/components/site-footer";
 import { Gallery } from "@/components/gallery";
+import { SimilarHomes } from "@/components/similar-homes";
 import { LeadForm } from "@/components/lead-form";
 
 const heroPhotos = [
@@ -164,6 +165,8 @@ export default function ListingPage() {
       </section>
 
       <Gallery />
+
+      <SimilarHomes />
 
       {/* Contact */}
       <section
