@@ -45,6 +45,11 @@ export async function SimilarHomes() {
       minPrice: 600000,
       maxPrice: 725000,
       minBeds: 2,
+      // If the primary range yields fewer than 10 condos, keep raising
+      // the maximum above $725K until there are 10 (min never moves,
+      // condos only).
+      maxStep: 100000,
+      maxCap: 1500000,
       excludeMls: EXCLUDE_MLS,
       excludeAddress: EXCLUDE_ADDRESS,
       limit: 10,
