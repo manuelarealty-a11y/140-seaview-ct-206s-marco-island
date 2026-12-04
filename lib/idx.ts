@@ -36,8 +36,11 @@ export type IdxResult =
 
 export type SimilarFilters = {
   city: string;
-  // SimplyRETS type value: "Residential" or "Condominium".
-  type: string;
+  // Which kind of home: single-family homes only ("home") or condos
+  // only ("condo"). Enforced client-side in mapProperty from the
+  // feed's own subtype fields — NOT via the API `type` parameter
+  // (see the note in getSimilarListings).
+  kind: "home" | "condo";
   minPrice: number;
   maxPrice: number;
   minBeds?: number;
@@ -95,7 +98,7 @@ function toNumber(value: unknown): number | null {
   return null;
 }
 
-function mapProperty(p: SimplyRetsProperty): Listing | null {
+function mapProperty(p: SimplyRetsProperty, kind: "home" | "condo"): Listing | null {
   if (p == null || typeof p !== "object") return null;
   const mlsNumber = p.mlsId != null ? String(p.mlsId) : "";
   const price = toNumber(p.listPrice);
@@ -108,10 +111,13 @@ function mapProperty(p: SimplyRetsProperty): Listing | null {
   const address = street || full;
 
   const prop = p.property ?? {};
-  // Only homes, by the feed's own type field: Residential / Condominium
+  // Homes only, by the feed's own type field: Residential / Condominium
   // (codes RES / CND). Rentals, multifamily, commercial, land and farm
   // are not in Manuela's plan (Alfred, Dec 2, 2026: "no commercial, no
   // land"). A missing type still passes through rather than guessing.
+  // NOTE: both RES and CND pass here by design — the home-vs-condo
+  // split happens below (filters.kind), because the feed types condos
+  // as Residential and only the subtype tells them apart.
   const propType = typeof prop.type === "string" ? prop.type.trim().toLowerCase() : "";
   const HOME_TYPES = new Set(["res", "residential", "cnd", "condominium"]);
   if (propType !== "" && !HOME_TYPES.has(propType)) return null;
@@ -134,6 +140,22 @@ function mapProperty(p: SimplyRetsProperty): Listing | null {
         : "";
   const rawNorm = rawText.replace(/\s+/g, "");
   if (NON_HOME_SUBTYPES.has(subType) || NON_HOME_SUBTYPES.has(rawNorm) || rawText.includes("manufactured")) return null;
+  // Home vs condo, by the feed's own subtype fields. Verified live
+  // Dec 4, 2026: the NABOR feed types condos as Residential (so the
+  // API `type=Residential` returns both homes and condos, and
+  // `type=Condominium` returns nothing — the Admiralty query came back
+  // empty). A condo carries subType/subTypeRaw/subTypeText
+  // "Condominium"; a single-family home carries "Single Family
+  // Residence". The subtype — not the top-level type — is the
+  // discriminator. A listing whose kind does not match is dropped.
+  const isCondo =
+    propType === "condominium" ||
+    propType === "cnd" ||
+    subType.includes("condo") ||
+    rawNorm.includes("condo") ||
+    rawText.includes("condo");
+  if (kind === "home" && isCondo) return null;
+  if (kind === "condo" && !isCondo) return null;
   // Land and boat slips also arrive typed Residential with no dwelling
   // at all — no bedrooms, no bathrooms, no living area. A real home
   // always has at least one of the three.
@@ -215,7 +237,13 @@ export async function getSimilarListings(filters: SimilarFilters): Promise<IdxRe
   const limit = Math.min(50, Math.max(1, filters.limit ?? 10));
   try {
     const params = new URLSearchParams();
-    params.set("type", filters.type);
+    // ALWAYS "Residential": the NABOR feed types condos as Residential
+    // (subType "Condominium"), so this is the only `type` value that
+    // returns results — `type=Condominium` returns nothing (verified
+    // live Dec 4, 2026: the Admiralty query came back empty). The
+    // home-vs-condo split is done client-side in mapProperty via
+    // filters.kind, using the feed's own subtype fields.
+    params.set("type", "Residential");
     params.set("cities", filters.city);
     params.set("minprice", String(filters.minPrice));
     params.set("maxprice", String(filters.maxPrice));
@@ -239,7 +267,7 @@ export async function getSimilarListings(filters: SimilarFilters): Promise<IdxRe
     }
     const excludeAddr = filters.excludeAddress ? normalizeAddress(filters.excludeAddress) : "";
     const listings = data
-      .map(mapProperty)
+      .map((p) => mapProperty(p, filters.kind))
       .filter((l): l is Listing => l !== null)
       // Guard: drop anything outside the scope city, even if the API
       // returned it. The API returns cities in upper case, so compare
