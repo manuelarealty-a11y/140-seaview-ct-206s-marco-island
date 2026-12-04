@@ -151,6 +151,10 @@ function mapProperty(p: SimplyRetsProperty, kind: "home" | "condo"): Listing | n
         ? prop.subTypeText.toLowerCase()
         : "";
   const rawNorm = rawText.replace(/\s+/g, "");
+  // Unit designator in the street address ("#101", "#C1", "Unit 5",
+  // "Apt 3"): the property is a unit in a complex, not a detached home.
+  const hasUnitNumber =
+    /#\s*[A-Za-z0-9]|\b(?:unit|apt\.?|apartment|suite)\s+[A-Za-z0-9]/i.test(address);
   if (NON_HOME_SUBTYPES.has(subType) || NON_HOME_SUBTYPES.has(rawNorm) || rawText.includes("manufactured")) return null;
   // Home vs condo, by the feed's own subtype fields. PROBE EVIDENCE
   // (Dec 4, 2026 — 50 records, Marco Island $675K–$900K): the NABOR
@@ -177,7 +181,19 @@ function mapProperty(p: SimplyRetsProperty, kind: "home" | "condo"): Listing | n
     // in its own remarks, yet the feed types it subTypeText "Villa
     // Attached" — no "condo", no "Rise" — so it slipped through until
     // this check. Detached villas are not caught (only "attached").
-    rawNorm.includes("villaattached");
+    rawNorm.includes("villaattached") ||
+    // Townhouses are attached units in a complex, not detached homes.
+    // Verified live Dec 4, 2026: 919 Huron CT #101 is a townhouse in
+    // Pelican Perch (subType "Townhouse", no "condo", no "Rise") and
+    // leaked onto the homes-only page until this check.
+    subType.includes("townhouse") ||
+    rawNorm.includes("townhouse") ||
+    // BACKSTOP — a unit number in the street address means a unit in a
+    // complex (condo, villa or townhouse), never a detached
+    // single-family home. Catches any subtype the feed uses that the
+    // checks above do not name. A detached home's street address
+    // carries no unit designator.
+    hasUnitNumber;
   if (kind === "home" && isCondo) return null;
   if (kind === "condo" && !isCondo) return null;
   // Land and boat slips also arrive typed Residential with no dwelling
