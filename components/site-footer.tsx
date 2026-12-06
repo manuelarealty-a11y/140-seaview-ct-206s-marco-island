@@ -62,10 +62,18 @@ export function SiteFooter() {
           Privacy Policy
         </a>
       </p>
-      <p className="mt-4 text-center text-xs text-white/40">
-        &copy; {new Date().getFullYear()} Manuela Realty International. All
-        information deemed reliable but not guaranteed.
-      </p>
+      <div className="mx-auto mt-4 flex max-w-6xl flex-col items-center justify-between gap-4 md:flex-row">
+        <p className="text-center text-xs text-white/40 md:text-left">
+          &copy; {new Date().getFullYear()} Manuela Realty International. All
+          information deemed reliable but not guaranteed.
+        </p>
+        <img
+          src="/equal-housing-opportunity.png"
+          alt="Equal Housing Opportunity"
+          height={40}
+          className="h-10 w-auto"
+        />
+      </div>
     </footer>
   );
 }
